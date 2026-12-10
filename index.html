@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="kk"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Көмірсулар — тест</title>
+<link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="data.js"></script>
+</head><body>
+<header><div><h1>Көмірсулар: құрылысы, қасиеттері және тотығуы</h1><p>Химия пәнінен тест. 20 сұрақ, уақыты 20 минут, әр сұрақта бір дұрыс жауап.</p></div></header>
+<main>
+<form id="start"><div class="row">
+<input id="name" placeholder="Аты-жөніңіз" required minlength="3" maxlength="60">
+<input id="klass" placeholder="Сыныбыңыз (мысалы, 10А)" required maxlength="10">
+<button>Тестті бастау</button></div></form>
+<form id="test" hidden><div id="list"></div>
+<div class="bar"><span id="count"></span><button id="send">Жауаптарды жіберу</button></div></form>
+<p class="msg" id="msg" role="alert"></p>
+<div id="done" hidden></div>
+
+</main>
+<script>
+const DRAFT = "chem-draft";
+let st, timer, sending = false;
+const picked = () => QS.map((q,i) => { const c = $(`[name=q${i}]:checked`); return c ? +c.value : -1; });
+const keep = () => { try { localStorage.setItem(DRAFT, JSON.stringify(st)); } catch {} };
+const left = () => Math.max(0, MINUTES*60 - Math.round((Date.now()-st.start)/1000));
+
+function begin() {
+  $("#list").innerHTML = QS.map((q,i) => `<fieldset><legend>${i+1}. ${esc(q.q)}</legend>${q.o.map((o,j) =>
+    `<label><input type="radio" name="q${i}" value="${j}" ${st.answers[i]===j?"checked":""}>${"ABCD"[j]}) ${esc(o)}</label>`).join("")}</fieldset>`).join("");
+  $("#start").hidden = true; $("#test").hidden = false;
+  timer = setInterval(tick, 1000); tick();
+}
+function tick() {
+  const s = left();
+  $("#count").textContent = `Қалған уақыт: ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")} | ${st.answers.filter(a => a >= 0).length}/${QS.length}`;
+  $("#count").className = s < 120 ? "bad" : "";
+  if (!s) { clearInterval(timer); document.querySelectorAll("#list input").forEach(x => x.disabled = true); send(); }
+}
+async function send() {
+  if (sending) return;
+  sending = true; $("#send").disabled = true; $("#msg").textContent = "Жіберіліп жатыр...";
+  st.used = st.used ?? MINUTES*60 - left(); keep();
+  try {
+    const r = await api({action:"submit", name:st.name, klass:st.klass, answers:st.answers, changes:st.changes, seconds:st.used});
+    clearInterval(timer); try { localStorage.removeItem(DRAFT); } catch {}
+    $("#test").hidden = true; $("#msg").textContent = ""; $("#done").hidden = false;
+    $("#done").innerHTML = `<h2>Жауаптарыңыз қабылданды</h2><p>Нәтиже: <b>${r.score} / ${QS.length}</b></p><button type="button" onclick="location.reload()">Басты бетке</button>`;
+    scrollTo(0,0);
+  } catch (e) {
+    if (left()) delete st.used;
+    $("#msg").textContent = e.message === "duplicate" ? "Бұл оқушының нәтижесі тіркелген. Мұғалімге хабарласыңыз." : "Жіберілмеді. Интернетті тексеріп, «Жауаптарды жіберу» батырмасын қайта басыңыз.";
+    $("#send").disabled = false;
+  }
+  sending = false;
+}
+$("#start").onsubmit = e => {
+  e.preventDefault();
+  st = {name:$("#name").value.trim(), klass:$("#klass").value.trim(), start:Date.now(), answers:Array(QS.length).fill(-1), changes:Array(QS.length).fill(0)};
+  keep(); begin();
+};
+$("#test").onchange = () => {
+  picked().forEach((a,i) => { if (st.answers[i] >= 0 && a !== st.answers[i]) st.changes[i]++; st.answers[i] = a; });
+  keep(); tick();
+};
+$("#test").onsubmit = e => {
+  e.preventDefault();
+  const n = st.answers.filter(a => a < 0).length;
+  if (n && left() && !confirm(`${n} сұрақ жауапсыз қалды. Жіберілсін бе?`)) return;
+  send();
+};
+try { st = JSON.parse(localStorage.getItem(DRAFT)); } catch {}
+if (st) begin();
+</script></body></html>

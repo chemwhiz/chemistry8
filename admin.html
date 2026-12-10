@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="kk"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мұғалім панелі</title>
+<link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="data.js"></script>
+</head><body>
+<header class="wide-head"><div><h1>Мұғалім панелі</h1><p>Оқушылардың білімін толық талдау</p></div></header>
+<main class="wide">
+<form id="login" class="row"><input id="pass" type="password" placeholder="Құпиясөз"><button>Кіру</button></form>
+<p class="msg" id="msg" role="alert"></p>
+<div id="panel" hidden>
+<div class="row"><select id="filter"></select><input id="search" placeholder="Оқушыны іздеу">
+<button id="reload">Жаңарту</button><button class="alt" id="csv">CSV</button></div>
+<div id="out"></div></div>
+<dialog id="card"></dialog>
+</main>
+<script>
+const L = "ABCD";
+let DATA = [], password = "";
+const load = () => DATA;
+async function refresh() {
+  $("#msg").textContent = "Жүктеліп жатыр...";
+  try {
+    const r = await api({action:"list", password});
+    r.answers.forEach((c,i) => QS[i].c = c); DATA = r.rows;
+    $("#msg").textContent = ""; $("#login").hidden = true; $("#panel").hidden = false; render();
+  } catch (e) { $("#msg").textContent = e.message === "password" ? "Құпиясөз қате." : "Деректер жүктелмеді. API сілтемесін тексеріңіз."; }
+}
+const ok = (r,i) => r.answers[i] === QS[i].c;
+const score = r => QS.filter((q,i) => ok(r,i)).length;
+const pct = r => Math.round(score(r) / QS.length * 100);
+const grade = p => p >= 85 ? 5 : p >= 65 ? 4 : p >= 40 ? 3 : 2;
+const mean = a => a.length ? Math.round(a.reduce((x,y) => x+y, 0) / a.length) : 0;
+const section = (list,s) => mean(list.flatMap(r => QS.flatMap((q,i) => q.s === s ? [ok(r,i) ? 100 : 0] : [])));
+const qpct = (list,i) => mean(list.map(r => ok(r,i) ? 100 : 0));
+const time = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+const line = (name,p) => `<div class="line"><span>${name}</span><i><b style="width:${p}%"></b></i><span>${p}%</span></div>`;
+const box = (title,html) => `<div class="box"><h2>${title}</h2>${html}</div>`;
+let rows = [];
+
+function render() {
+  const all = load(), sel = $("#filter").value;
+  $("#filter").innerHTML = '<option value="">Барлық сынып</option>' + [...new Set(all.map(r => r.klass))].sort().map(c => `<option>${esc(c)}</option>`).join("");
+  $("#filter").value = sel;
+  rows = all.filter(r => (!$("#filter").value || r.klass === $("#filter").value) && r.name.toLowerCase().includes($("#search").value.toLowerCase())).sort((a,b) => score(b) - score(a));
+  const n = rows.length;
+  if (!n) return $("#out").innerHTML = "<p>Нәтиже жоқ. Тестті тапсырыңыз немесе демо деректер қосыңыз.</p>";
+  const p = rows.map(pct), hard = QS.map((q,i) => [i, qpct(rows,i)]).sort((a,b) => a[1]-b[1]);
+  const qlist = l => l.map(([i,v]) => `<p><b>${i+1}-сұрақ, ${v}%.</b> ${esc(QS[i].q)}</p>`).join("");
+  const risk = rows.filter(r => pct(r) < 50);
+  $("#out").innerHTML = `<div class="stats">${[["Тапсырғандар",n],["Орташа",mean(p)+"%"],["Ең жоғары",Math.max(...p)+"%"],["Ең төмен",Math.min(...p)+"%"],["Білім сапасы",mean(p.map(x => grade(x) >= 4 ? 100 : 0))+"%"],["Үлгерім",mean(p.map(x => grade(x) >= 3 ? 100 : 0))+"%"],["Орташа уақыт",time(mean(rows.map(r => r.seconds)))]].map(([k,v]) => `<div><b>${v}</b>${k}</div>`).join("")}</div>
+  <div class="cols">${box("Бөлімдер бойынша меңгеру", SECTIONS.map((s,k) => line(s, section(rows,k))).join(""))}
+  ${box("Бағалар", [5,4,3,2].map(g => line(`«${g}»: ${p.filter(x => grade(x) === g).length} оқушы`, Math.round(p.filter(x => grade(x) === g).length/n*100))).join(""))}
+  ${box("Ең қиын сұрақтар", qlist(hard.slice(0,3)))}
+  ${box("Ең жеңіл сұрақтар", qlist(hard.slice(-3).reverse()))}
+  ${box("Көмек қажет (50%-дан төмен)", risk.map(r => `<p>${esc(r.name)}, ${esc(r.klass)}: ${pct(r)}%</p>`).join("") || "<p>Ондай оқушы жоқ.</p>")}
+  ${box("Сыныптарды салыстыру", [...new Set(rows.map(r => r.klass))].sort().map(c => line(esc(c), mean(rows.filter(r => r.klass === c).map(pct)))).join(""))}</div>
+  <h2>Жауаптар картасы</h2><p>Толық талдау үшін оқушының атын басыңыз.</p>
+  <div class="scroll"><table class="heat"><tr><th>Оқушы</th>${QS.map((q,i) => `<th title="${esc(q.q)}">${i+1}</th>`).join("")}<th>Балл</th><th>Баға</th></tr>
+  ${rows.map(r => `<tr><td><button class="name" data-id="${r.id}">${esc(r.name)}</button> ${esc(r.klass)}</td>${QS.map((q,i) => `<td class="${ok(r,i)?'y':'n'}">${L[r.answers[i]] || "–"}</td>`).join("")}<td>${score(r)}</td><td>${grade(pct(r))}</td></tr>`).join("")}</table></div>
+  <h2>Әр сұрақтың талдауы</h2><div class="scroll"><table><tr><th>Сұрақ</th><th>Дұрыс</th><th>Нұсқаларды таңдағандар</th></tr>
+  ${QS.map((q,i) => `<tr><td>${i+1}. ${esc(q.q)}</td><td>${qpct(rows,i)}%</td><td>${q.o.map((o,j) => `<div class="${j===q.c?'ok':''}">${L[j]}) ${esc(o)}: ${rows.filter(r => r.answers[i] === j).length}</div>`).join("")}</td></tr>`).join("")}</table></div>`;
+}
+
+function show(r) {
+  const s = SECTIONS.map((name,k) => [name, section([r],k)]);
+  const strong = s.filter(x => x[1] >= 75).map(x => x[0]), weak = s.filter(x => x[1] < 60).map(x => x[0]);
+  const doubt = QS.flatMap((q,i) => r.changes[i] ? [i+1] : []);
+  $("#card").innerHTML = `<h2>${esc(r.name)}, ${esc(r.klass)}</h2><p>${score(r)} / ${QS.length} (${pct(r)}%), баға ${grade(pct(r))}, уақыты ${time(r.seconds)}, сынып орташасы ${mean(load().filter(x => x.klass === r.klass).map(pct))}%</p>
+  ${s.map(x => line(x[0],x[1])).join("")}
+  <p class="ok"><b>Күшті жақтары:</b> ${strong.join(", ") || "әзірге анықталмады"}</p>
+  <p class="bad"><b>Әлсіз жақтары:</b> ${weak.join(", ") || "айқын олқылық жоқ"}</p>
+  <p><b>Ұсыныс:</b> ${weak.length ? "«"+weak.join("», «")+"» бөлімін қайталап, қате кеткен сұрақтарды талдау." : "Күрделірек тапсырмалар беру."}</p>
+  <p><b>Жауабын өзгерткен сұрақтары:</b> ${doubt.join(", ") || "жоқ"}</p>
+  ${QS.map((q,i) => `<div class="q ${ok(r,i)?'y':'n'}">${i+1}. ${esc(q.q)}<br>Жауабы: ${esc(q.o[r.answers[i]] || "жауап берілмеді")}${ok(r,i)?"":`<br><b>Дұрысы: ${esc(q.o[q.c])}</b>`}</div>`).join("")}
+  <div class="row"><button id="close">Жабу</button><button class="alt" id="del">Нәтижені өшіру</button></div>`;
+  $("#card").showModal();
+  $("#close").onclick = () => $("#card").close();
+  $("#del").onclick = () => { if (confirm("Өшірілсін бе?")) api({action:"delete", password, id:r.id}).then(() => { $("#card").close(); refresh(); }).catch(() => alert("Өшірілмеді.")) };
+}
+
+function download(name,text,type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click(); }
+const valid = r => r && Number.isInteger(r.id) && typeof r.name === "string" && typeof r.klass === "string" && Number.isInteger(r.seconds) && Array.isArray(r.changes) && Array.isArray(r.answers) && r.answers.length === QS.length && r.answers.every(a => [0,1,2,3].includes(a));
+$("#login").onsubmit = e => { e.preventDefault(); password = $("#pass").value; refresh(); };
+$("#reload").onclick = refresh;
+$("#filter").onchange = render; $("#search").oninput = render;
+$("#out").onclick = e => { const r = rows.find(x => x.id == e.target.dataset.id); if (r) show(r); };
+$("#csv").onclick = () => download("natizhe.csv", "\ufeff" + [["Аты-жөні","Сынып","Балл","Баға",...SECTIONS,...QS.map((q,i) => i+1)], ...rows.map(r => [r.name.replace(/^[=+\-@]/,"'$&"), r.klass.replace(/^[=+\-@]/,"'$&"), score(r), grade(pct(r)), ...SECTIONS.map((s,k) => section([r],k)+"%"), ...r.answers.map(a => L[a] || "-")])].map(x => x.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\n"), "text/csv");
+</script></body></html>
