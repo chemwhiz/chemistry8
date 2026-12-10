@@ -19,11 +19,16 @@
 <script>
 const L = "ABCD";
 let DATA = [], password = "";
+const get = async params => {
+  const r = await (await fetch(API + "?" + new URLSearchParams(params))).json();
+  if (r.error) throw new Error(r.error);
+  return r;
+};
 const load = () => DATA;
 async function refresh() {
   $("#msg").textContent = "Жүктеліп жатыр...";
   try {
-    const r = await api({action:"list", password});
+    const r = await get({action:"list", password});
     r.answers.forEach((c,i) => QS[i].c = c); DATA = r.rows;
     $("#msg").textContent = ""; $("#login").hidden = true; $("#panel").hidden = false; render();
   } catch (e) { $("#msg").textContent = e.message === "password" ? "Құпиясөз қате." : "Деректер жүктелмеді. API сілтемесін тексеріңіз."; }
@@ -78,7 +83,7 @@ function show(r) {
   <div class="row"><button id="close">Жабу</button><button class="alt" id="del">Нәтижені өшіру</button></div>`;
   $("#card").showModal();
   $("#close").onclick = () => $("#card").close();
-  $("#del").onclick = () => { if (confirm("Өшірілсін бе?")) api({action:"delete", password, id:r.id}).then(() => { $("#card").close(); refresh(); }).catch(() => alert("Өшірілмеді.")) };
+  $("#del").onclick = () => { if (confirm("Өшірілсін бе?")) get({action:"delete", password, id:r.id}).then(() => { $("#card").close(); refresh(); }).catch(() => alert("Өшірілмеді.")) };
 }
 
 function download(name,text,type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click(); }
