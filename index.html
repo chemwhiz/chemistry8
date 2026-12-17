@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Химиялық эксперимент — тест</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f2f6f8;color:#182b3c;font-family:system-ui,sans-serif;line-height:1.5}
+.page{max-width:760px;margin:0 auto;padding:16px 12px 40px}
+header{background:linear-gradient(125deg,#102b46,#176c70);color:#fff;border-radius:20px;padding:24px}
+h1{margin:4px 0;font-size:26px}
+.panel,fieldset{background:#fff;border:1px solid #e0eaf0;border-radius:16px;margin:14px 0;padding:18px;min-width:0}
+legend{font-weight:700;padding:0 6px}
+label{display:block;padding:10px 12px;margin-top:8px;border:1px solid #e0eaf0;border-radius:10px;cursor:pointer}
+label:has(:checked){border-color:#20a58b;background:#eaf7f4}
+input[type=text]{width:100%;padding:13px;font:inherit;border:1px solid #ccd9e1;border-radius:10px}
+button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:#16836f;color:#fff;font:700 16px system-ui;cursor:pointer}
+#bar{position:sticky;top:0;background:#102b46;color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px;display:flex;justify-content:space-between}
+.score{font-size:42px;font-weight:800;color:#16836f}
+.ok{color:#16836f}.no{color:#c84e55}
+</style>
+</head>
+<body>
+<div class="page">
+<header><small>Жұбаныш Арсен · Химия 01-301</small><h1>Химиялық эксперимент</h1>30 сұрақ · 30 минут · сапалық реакциялар, қауіпсіздік, зертхана</header>
+
+<form id="start" class="panel">
+<input type="text" id="name" placeholder="Аты-жөніңіз" required maxlength="60">
+<button>Тестті бастау →</button>
+</form>
+
+<form id="test" hidden>
+<div id="bar"><span id="count"></span><span id="time"></span></div>
+<div id="list"></div>
+<button>Тестті аяқтау</button>
+</form>
+
+<div id="done" class="panel" hidden></div>
+</div>
+
+<script>
+// [сұрақ, дұрыс жауап, қате, қате, қате]
+const QS=[
+["Концентрлі күкірт қышқылын қалай сұйылтады?","Қышқылды суға аздап құяды","Суды қышқылға құяды","Екеуін бірден араластырады","Қыздырып тұрып су құяды"],
+["Заттың иісін қалай анықтайды?","Буын алақанмен өзіне қарай желпіп","Ыдысты мұрынға тақап","Терең дем алып","Дәмін татып"],
+["Спирт шамын қалай сөндіреді?","Қалпақшасымен жабады","Үрлеп","Су құйып","Білтесін қолмен қысып"],
+["Теріге сілті тигенде бірінші не істеу керек?","Көп ағын сумен шаю","Күшті қышқыл құю","Шүберекпен ысқылау","Май жағу"],
+["Пробирканы қыздырғанда аузы қайда бағытталады?","Адамдар жоқ жаққа","Өзіне қарай","Көршіге қарай","Тік төмен"],
+["Улы газ бөлінетін тәжірибе қайда жүргізіледі?","Тартпа шкафта","Ашық үстел үстінде","Жабық бөлмеде","Тоңазытқыш жанында"],
+["Жанып жатқан бензинді немен сөндіруге болмайды?","Сумен","Құммен","Көмірқышқыл өрт сөндіргішпен","Өртке төзімді жамылғымен"],
+["Cl⁻ ионының реактиві қайсы?","AgNO₃","BaCl₂","NaOH","KSCN"],
+["AgCl тұнбасының түсі қандай?","Ақ","Қара","Көк","Қызыл қоңыр"],
+["SO₄²⁻ ионын қай ионмен анықтайды?","Ba²⁺","Na⁺","K⁺","NH₄⁺"],
+["CO₃²⁻ ионына қышқыл қосқанда не байқалады?","Газ көпіршіктері бөлінеді","Қара тұнба түседі","Ерітінді қызарады","Күміс айна түзіледі"],
+["Көмірқышқыл газын немен анықтайды?","Әк суымен","Йод ерітіндісімен","Фенолфталеинмен","Крахмалмен"],
+["Сутегін қалай анықтайды?","Жалынға тақағанда шаңқ етеді","Шоқты тұтандырады","Әк суын лайландырады","Иісінен"],
+["Оттегін қалай анықтайды?","Шоқтанған шырпы тұтанады","Шырпы сөнеді","Әк суы лайланады","Лакмус ағарады"],
+["NH₄⁺ ионын анықтау үшін не қосып қыздырады?","Сілті","Қышқыл","Тұз","Спирт"],
+["Fe³⁺ ионы KSCN-мен қандай түс береді?","Қанық қызыл","Көк","Сары","Жасыл"],
+["Cu²⁺ ионына сілті қосқанда қандай тұнба түседі?","Көгілдір","Ақ","Сары","Қара"],
+["Натрий ионы жалынды қандай түске бояйды?","Сары","Күлгін","Жасыл","Кірпіштей қызыл"],
+["Калий ионы жалынды қандай түске бояйды?","Күлгін","Сары","Қызыл","Жасыл"],
+["I⁻ ионына AgNO₃ қосқанда тұнба түсі?","Сары","Ақ","Көк","Қызыл"],
+["Крахмалды қандай реактивпен анықтайды?","Йод ерітіндісімен","AgNO₃","Бром суымен","Әк суымен"],
+["Альдегидтерге тән сапалық реакция?","«Күміс айна» реакциясы","Ксантопротеин реакциясы","Йод-крахмал реакциясы","Жалын түсі"],
+["Көпатомды спирт Cu(OH)₂-мен не береді?","Ашық көк ерітінді","Қара тұнба","Ақ тұнба","Газ"],
+["Қанықпаған көмірсутек бром суымен не береді?","Түссізденеді","Көгереді","Тұнба түспей қызарады","Өзгеріс болмайды"],
+["Ақуызға тән биурет реакциясының түсі?","Күлгін","Сары","Жасыл","Ақ"],
+["Фенолфталеин сілтілік ортада қандай түсті?","Таңқурай түсті","Түссіз","Сары","Көк"],
+["Лакмус қышқылдық ортада қандай түсті?","Қызыл","Көк","Жасыл","Түссіз"],
+["Сұйықтық көлемін дәл өлшейтін ыдыс?","Пипетка","Стақан","Колба (конусты)","Пробирка"],
+["Тұнбаны сұйықтықтан бөлудің әдісі?","Сүзу","Айдау","Буландыру","Сублимация"],
+["Қалған реактивті не істейді?","Бастапқы ыдысқа қайта құймай, арнайы ыдысқа жинайды","Бастапқы ыдысқа құяды","Раковинаға төгеді","Үстелде қалдырады"]];
+
+const $=s=>document.querySelector(s);
+const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let order,user,end,timer;
+
+$("#start").onsubmit=e=>{
+  e.preventDefault();
+  user=$("#name").value.trim();
+  if(!user)return;
+  order=mix(QS.map(q=>({q:q[0],right:q[1],opts:mix(q.slice(1))})));
+  $("#list").innerHTML=order.map((q,i)=>`<fieldset><legend>${i+1}. ${q.q}</legend>${q.opts.map((o,j)=>`<label><input type="radio" name="q${i}" value="${j}"> ${o}</label>`).join("")}</fieldset>`).join("");
+  $("#start").hidden=true;$("#test").hidden=false;
+  end=Date.now()+30*60000;
+  timer=setInterval(tick,1000);tick();count();
+};
+const answered=()=>document.querySelectorAll("#list input:checked").length;
+function count(){$("#count").textContent=`Жауап берілді: ${answered()} / 30`}
+function tick(){
+  const s=Math.max(0,Math.round((end-Date.now())/1000));
+  $("#time").textContent=`${s/60|0}:${String(s%60).padStart(2,"0")}`;
+  if(!s)finish();
+}
+$("#test").onchange=count;
+$("#test").onsubmit=e=>{
+  e.preventDefault();
+  const n=30-answered();
+  if(n&&!confirm(`${n} сұрақ жауапсыз. Аяқтайсыз ба?`))return;
+  finish();
+};
+function finish(){
+  clearInterval(timer);
+  let score=0;
+  const review=order.map((q,i)=>{
+    const c=$(`[name=q${i}]:checked`), my=c?q.opts[c.value]:"жауап жоқ", ok=my===q.right;
+    if(ok)score++;
+    return `<p><b>${i+1}. ${q.q}</b><br><span class="${ok?"ok":"no"}">${ok?"✓":"✗"} ${my}</span>${ok?"":`<br><span class="ok">Дұрысы: ${q.right}</span>`}</p>`;
+  }).join("");
+  const p=Math.round(score/30*100), mark=p>=85?5:p>=65?4:p>=40?3:2;
+  $("#test").hidden=true;$("#done").hidden=false;
+  $("#done").innerHTML=`<h2 id="who"></h2><div class="score">${score} / 30</div><b>${p}% · Баға: ${mark}</b><button onclick="location.reload()">Қайта тапсыру</button><h3>Қателермен жұмыс</h3>${review}`;
+  $("#who").textContent=user;
+  scrollTo(0,0);
+}
+</script>
+</body>
+</html>
